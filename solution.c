@@ -2,168 +2,152 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_SIDE 26
-#define MAX_LINE 100
+#define MAX_SIDES 26
+#define POINT_COUNT 5
 
-typedef struct {
-    int i;
-    int j;
-    char level;
-} Line;
+const char POINTS[POINT_COUNT] = {'v', 'u', 't', 's', 'r'};  /* 分支點,由外到內,順序不可更改 */
+int  numbers[MAX_SIDES];                 /* 縱軸線編號,也是參賽者號碼 */
+char labels[MAX_SIDES];                  /* 縱軸線末端的籤號 */
+int  link_table[POINT_COUNT][MAX_SIDES + 1];  /* [分支點][縱軸線] = 會通到的縱軸線 */
+int  sides;
 
-char levels[5] = {'v', 'u', 't', 's', 'r'};
-char lotID[MAX_SIDE];
-int number[MAX_SIDE];
-Line Horizontal_line_info[MAX_LINE];
-
-int line_count = 0;
-int sides;
-
-/* 回傳 level 在 levels 中的索引 */
-int levelIndex(char c) {
-    for (int i = 0; i < 5; i++) {
-        if (levels[i] == c)
-            return i;
+/* 回傳分支點在 POINTS 中的索引,找不到回傳 -1 */
+int pointIndex(char c)
+{
+    for (int p = 0; p < POINT_COUNT; p++) {
+        if (POINTS[p] == c)
+            return p;
     }
     return -1;
 }
-void printHorizontal_line_info(Line info[], int count)
-{
-    printf("Horizontal_line_info:\n");
 
-    for (int i = 0; i < count; i++) {
-        printf("(%d, %d, %c)\n",
-               info[i].i,
-               info[i].j,
-               info[i].level);
+/* 顯示第幾行、內容、原因,然後結束程式 */
+void stop(int n, const char *text, const char *reason)
+{
+    printf("第 %d 行錯誤:%s → %s\n", n, text, reason);
+    exit(1);
+}
+
+/* 從鍵盤讀一行,並去掉結尾的換行 */
+void readInput(char *buffer, int size)
+{
+    printf(">>> ");
+    if (fgets(buffer, size, stdin) == NULL)
+        exit(1);
+    buffer[strcspn(buffer, "\r\n")] = '\0';
+}
+
+/* 輸入邊數,必須是 3~26 的整數 */
+void inputSides(void)
+{
+    char input[50], extra;
+
+    while (1) {
+        printf("請輸入邊數(3~26)\n");
+        readInput(input, sizeof(input));
+        /* 剛好讀到 1 個整數,後面沒有多餘的字 */
+        if (sscanf(input, "%d %c", &sides, &extra) == 1
+            && sides >= 3 && sides <= MAX_SIDES)
+            return;
+        printf("邊數必須是 3~26 的整數,請重新輸入\n");
     }
 }
 
-int main() {
-
-    printf("請輸入邊數\n>>> ");
-    scanf("%d", &sides);
-
+/* 建立沒有橫軸線的表:每條軸都先指向自己 */
+void buildTable(void)
+{
     for (int i = 0; i < sides; i++) {
-        number[i] = i + 1;
-        lotID[i] = 'A' + i;
+        numbers[i] = i + 1;
+        labels[i] = 'A' + i;
+    }
+    for (int p = 0; p < POINT_COUNT; p++) {
+        for (int i = 0; i < sides; i++)
+            link_table[p][numbers[i]] = numbers[i];
+    }
+}
+
+/* 逐行檢查橫軸線,合法就寫入 */
+void loadFile(const char *filename)
+{
+    char text[200];
+    int n = 0;                           /* 目前第幾行 */
+    FILE *f = fopen(filename, "r");
+
+    if (f == NULL) {
+        printf("找不到檔案:%s\n", filename);
+        exit(1);
     }
 
-    getchar();
-
-    printf("請輸入橫線資訊，其格式為 i,j,x! (輸入 q 結束)\n");
-
-    while (1) {
-
-        char input[50];
-
-        printf(">>> ");
-        /* ex: '1' ',' '2' ',' 't' '\n' '\0' */
-        fgets(input, sizeof(input), stdin);
-        /* fegets 字串包含 '/n' 需去除*/
-        input[strcspn(input, "\n")] = '\0';
-
-        if (strcmp(input, "q") == 0 || strcmp(input, "Q") == 0)
-            break;
-
+    while (fgets(text, sizeof(text), f) != NULL) {
         int i, j;
-        char x;
+        char point, extra;
 
-        if (sscanf(input, "%d,%d,%c", &i, &j, &x) != 3) {
-            printf("格式錯誤!其格式為 i,j,x!\n");
-            printf("目前共有 %d 條橫線\n", line_count);
-            printHorizontal_line_info(Horizontal_line_info, line_count);
+        n++;
+        text[strcspn(text, "\r\n")] = '\0';
+
+        /* 有些編輯器會在檔案開頭加上隱藏符號(BOM),去掉它 */
+        if (n == 1 && strncmp(text, "\xEF\xBB\xBF", 3) == 0)
+            memmove(text, text + 3, strlen(text + 3) + 1);
+
+        if (sscanf(text, " %c", &extra) != 1)
+            continue;                    /* 空行略過 */
+
+        /* 1. 格式:剛好 3 個值,後面沒有多餘的字 */
+        if (sscanf(text, "%d , %d , %c %c", &i, &j, &point, &extra) != 3)
+            stop(n, text, "格式必須是 整數, 整數, 字元");
+
+        /* 2. 範圍 */
+        if (i < 1 || i > sides || j < 1 || j > sides)
+            stop(n, text, "縱軸線編號超出範圍");
+        int p = pointIndex(point);
+        if (p == -1)
+            stop(n, text, "分支點必須是 r, s, t, u, v");
+
+        /* 3. 相鄰 */
+        if (abs(i - j) != 1 && abs(i - j) != sides - 1)
+            stop(n, text, "兩條縱軸線不相鄰");
+
+        /* 重複的線略過 */
+        if (link_table[p][i] == j)
             continue;
-        }
 
-        if (levelIndex(x) == -1) {
-            printf("格式錯誤!層只能輸入 v/u/t/s/r\n");
-            printf("目前共有 %d 條橫線\n", line_count);
-            printHorizontal_line_info(Horizontal_line_info, line_count);
-            continue;
-        }
+        /* 4. 衝突:任一端已經不是指向自己 */
+        if (link_table[p][i] != i || link_table[p][j] != j)
+            stop(n, text, "分支點已經接了其他橫軸線");
 
-        if (!(abs(i - j) == 1 || abs(i - j) == sides - 1)
-            || i < 1 || i > sides
-            || j < 1 || j > sides)
-        {
-            printf("格式錯誤!不是相鄰邊\n");
-            printf("目前共有 %d 條橫線\n", line_count);
-            printHorizontal_line_info(Horizontal_line_info, line_count);
-            continue;
-        }
-
-        if (i > j) {
-            int temp = i;
-            i = j;
-            j = temp;
-        }
-
-        int conflict = 0;
-
-        for (int k = 0; k < line_count; k++) {
-
-            if (Horizontal_line_info[k].level != x)
-                continue;
-
-            if (Horizontal_line_info[k].i == i ||
-                Horizontal_line_info[k].i == j ||
-                Horizontal_line_info[k].j == i ||
-                Horizontal_line_info[k].j == j) {
-
-                conflict = 1;
-                break;
-            }
-        }
-
-        if (conflict) {
-            printf("格式錯誤! 重複橫線\n");
-            printf("目前共有 %d 條橫線\n", line_count);
-            printHorizontal_line_info(Horizontal_line_info, line_count);
-            continue;
-        }
-
-        Horizontal_line_info[line_count].i = i;
-        Horizontal_line_info[line_count].j = j;
-        Horizontal_line_info[line_count].level = x;
-        line_count++;
-
-        printf("目前共有 %d 條橫線\n", line_count);
-        printHorizontal_line_info(Horizontal_line_info, line_count);
+        /* 寫入(雙向) */
+        link_table[p][i] = j;
+        link_table[p][j] = i;
     }
+    fclose(f);
+}
 
-    /* swap[level][number] */
-    int swap[5][MAX_SIDE + 1];
+/* 走訪並輸出籤碼 */
+void walk(void)
+{
+    for (int k = 0; k < sides; k++) {
+        int start = numbers[k];
+        int axis = start;                /* 一開始站在自己的縱軸線 */
 
-    memset(swap, 0, sizeof(swap));
+        for (int p = 0; p < POINT_COUNT; p++)
+            axis = link_table[p][axis];  /* 查表,換到會通往的軸 */
 
-    for (int k = 0; k < line_count; k++) {
-
-        int idx = levelIndex(Horizontal_line_info[k].level);
-
-        int a = Horizontal_line_info[k].i;
-        int b = Horizontal_line_info[k].j;
-
-        swap[idx][a] = b;
-        swap[idx][b] = a;
+        printf("No. %d 參賽者之籤碼為[ %c ]\n", start, labels[axis - 1]);
     }
+    printf("------------- End --------------\n");
+}
 
-    printf("\n結果：\n");
+int main(void)
+{
+    char filename[260];
 
-    for (int person = 1; person <= sides; person++) {
+    inputSides();
+    buildTable();
 
-        int cur = person;
+    printf("請輸入檔名\n");
+    readInput(filename, sizeof(filename));
+    loadFile(filename);
 
-        for (int lv = 0; lv < 5; lv++) {
-
-            if (swap[lv][cur] != 0)
-                cur = swap[lv][cur];
-        }
-
-        printf("No.%d 參賽者之籤碼為 [%c]\n",
-               person,
-               lotID[cur - 1]);
-    }
-
+    walk();
     return 0;
 }
