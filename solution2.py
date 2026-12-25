@@ -1,130 +1,86 @@
-from collections import defaultdict
-example_1 = [
-    (1, 8, "t"),
-    (2, 3, "s"),
-    (3, 4, "r"),
-    (4, 5, "s"),
-    (6, 7, "s"),
-    (7, 8, "r"),
-    (1, 8, "u"),
-    (2, 3, "u"),
-    (3, 4, "t"),
-    (4, 5, "u"),
-    (6, 7, "u"),
-    (7, 8, "v"),
-    (1, 2, "v"),
-    (5, 6, "r"),
-    (5, 6, "t"),
-    (5, 6, "v")
-]
-example_2 = [
-    (1, 2, "r"),
-    (2, 3, "s"),
-    (3, 4, "r"),
-    (1, 8, "u"),
-    (6, 7, "s"),
-    (7, 8, "r"),
-    (1, 2, "t"),
-    (2, 3, "u"),
-    (3, 4, "v"),
-    (5, 6, "v"),
-    (6, 7, "u"),
-    (7, 8, "t"),
-    (1, 2, "v"),
-    (4, 5, "s"),
-    (4, 5, "t"),
-    (4, 5, "u")
-]
+import sys
+
 """parameter"""
+POINTS  = ['v', 'u', 't', 's', 'r']    # 分支點,由外到內,順序不可更改
+numbers = []    # 縱軸線編號,也是參賽者號碼
+labels  = []    # 縱軸線末端的籤號 
 
-levels = ['v', 'u', 't', 's', 'r']
-number = []
-lotID = []
+
 """調整邊數"""
-print("請輸入邊數")
-sides = input(">>> ")
-for i in range (int(sides)):
-    number.append(i + 1)
-    lotID.append(chr(ord('A') + i))
-
-"""輸入橫線資訊"""
-Horizontal_line_info = []
-print("請輸入橫線資訊，其輸入格式為 i (整數), j (整數), x (字元)")
 while True:
-    info = input(">>> ")
-
-    if info.lower() == "q":
+    print("請輸入邊數(3~26)")
+    text = input(">>> ")
+    if text.isdecimal() and 3 <= int(text) <= 26:
+        sides = int(text)
         break
+    print("邊數必須是 3~26 的整數,請重新輸入")
 
-    parts = info.split(",")
+for i in range(sides):
+    numbers.append(i + 1)
+    labels.append(chr(ord('A') + i))
 
-    """檢查格式"""
-    if len(parts) != 3:
-        print("格式錯誤! 輸入格式為 i (整數), j (整數), x (字元)")
-        print(Horizontal_line_info)
+
+""" 建立沒有橫軸線的表:每條軸都先指向自己 """
+link = {}
+for point in POINTS:
+    link[point] = {}
+    for number in numbers:
+        link[point][number] = number
+
+
+def stop(n, text, reason):
+    print(f"第 {n} 行錯誤:{text} → {reason}")
+    sys.exit()
+
+
+""" 讀檔 """
+print("請輸入檔名")
+filename = input(">>> ")
+try:
+    with open(filename, encoding="utf-8-sig") as f:
+        lines = f.readlines()
+except FileNotFoundError:
+    print("找不到檔案:", filename)
+    sys.exit()
+
+""" 逐筆檢查並寫入 """
+for n, line in enumerate(lines, 1):
+    text = line.strip()
+    if text == "":
+        continue                                   # 空行略過
+
+    # 1. 格式
+    parts = [p.strip() for p in text.split(",")]
+    if len(parts) != 3 or not (parts[0].isdecimal() and parts[1].isdecimal()):
+        stop(n, text, "格式必須是 整數, 整數, 字元")
+    i, j, point = int(parts[0]), int(parts[1]), parts[2]
+
+    # 2. 範圍
+    if i not in numbers or j not in numbers:
+        stop(n, text, f"縱軸線必須是 1~{sides}")
+    if point not in POINTS:
+        stop(n, text, "分支點必須是 r, s, t, u, v")
+
+    # 3. 相鄰
+    if abs(i - j) not in (1, sides - 1):
+        stop(n, text, "兩條縱軸線不相鄰")
+
+    # 重複的線略過
+    if link[point][i] == j:
         continue
-    i, j, x = info.split(",")
 
-    """檢查數字與層"""
-    if not (i.isdigit() and j.isdigit()):
-        print("格式錯誤! i、j 為整數")
-        print(Horizontal_line_info)
-        continue
-    if x not in levels:
-        print("格式錯誤!x 為 v/u/t/s/r")
-        print(Horizontal_line_info)
-        continue
-    
-    """先檢查是否相連以及數字範圍再檢查是否重複橫線"""
-    if abs(int(i) - int(j)) in (1, (number[-1] - number[0])) and (int(i) in number) and (int(j) in number):
-        i = int(i)
-        j = int(j)
-        if i > j:
-            i, j = j, i
+    # 4. 衝突
+    if link[point][i] != i or link[point][j] != j:
+        stop(n, text, "分支點已經接了其他橫軸線")
 
-        conflict = False
-        for V_i, V_j, level in Horizontal_line_info:
-            if x != level:
-                continue
-            if  V_i in (i, j) or V_j in (i, j):
-                conflict = True
-                break
-        """無重複可儲存橫線"""
-        if conflict == False:
-            Horizontal_line_info.append((i, j, x))
-            print(Horizontal_line_info)
-        else:
-            print("格式錯誤! 重複橫線")
-            print(Horizontal_line_info)
-    else:
-        print(f"格式錯誤! V_i 與 V_j 必須相鄰且範圍{number}{lotID}")
-        print(Horizontal_line_info)
-        continue
-print(f"Final Horizontal_line_info:\n{Horizontal_line_info}")
+    # 寫入(雙向)
+    link[point][i] = j
+    link[point][j] = i
 
-def find_lotID(cur_number: int, lotID: list[str], levels: list[str], swap: dict[str, dict[int, int]]):
-    """根據參賽者編號，模擬爬梯子過程，回傳最終對應的籤號。
-    Args:
-        cur_number(int)                  : 目前參賽者號碼
-        lotID(list[str])                 : 籤號列表
-        levels(list[str])                : 層數的處理順序（由下往上或由上往下）
-        swap(dict)                       : 依照橫線層級分類的左右交換對應表
-    Return:
-        finalID(str): 最終輸出
-    """
-    for level in levels:
-        if cur_number in swap[level]:
-            cur_number = swap[level][cur_number]
-    finalID = lotID[cur_number - 1]
-    return finalID
 
-"""建立交換表"""
-swap = defaultdict(dict)
-for V_i, V_j, level in Horizontal_line_info:
-    swap[level][V_i] = V_j
-    swap[level][V_j] = V_i
-
-for i in range(1, len(number)+1):
-    cur_number = i
-    number_lotID = find_lotID(cur_number, lotID, levels, swap)
-    print(f"No. {i} 參賽者之籤碼為[ {number_lotID} ]")
+for start in numbers:                  # 參賽者輪流出發
+    axis = start                       # 一開始站在自己的縱軸線
+    for point in POINTS:               # 由外到內經過 v, u, t, s, r
+        axis = link[point][axis]       # 查表,換到會通往的軸
+    print(f"No. {start} 參賽者之籤碼為[ {labels[axis - 1]} ]")
+print("------------- End --------------")
